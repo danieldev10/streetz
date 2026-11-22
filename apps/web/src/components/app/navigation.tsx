@@ -9,6 +9,7 @@ import {
   BadgeCheck,
   Bell,
   ChevronDown,
+  CreditCard,
   Flag,
   Heart,
   LogOut,
@@ -34,10 +35,11 @@ export const tabs: Array<{ id: TabKey; label: string; icon: LucideIcon }> = [
   { id: "discovery", label: "Discover", icon: Heart },
   { id: "notifications", label: "Alerts", icon: Bell },
   { id: "matches", label: "Messages", icon: MessagesSquare },
+  { id: "membership", label: "Membership", icon: CreditCard },
   { id: "blockedAccounts", label: "Blocked Accounts", icon: Ban },
 ];
 
-export const bottomTabs = tabs.filter((tab) => tab.id !== "blockedAccounts");
+export const bottomTabs = tabs.filter((tab) => tab.id !== "blockedAccounts" && tab.id !== "membership");
 
 export const adminTabs: Array<{ id: TabKey; label: string; icon: LucideIcon }> = [
   { id: "events", label: "Events", icon: Ticket },
@@ -62,6 +64,7 @@ export const tabRoutes: Record<TabKey, string> = {
   users: "/users",
   support: "/admin/support",
   settings: "/settings",
+  membership: "/membership",
 };
 
 function AccountMenu({
@@ -255,6 +258,16 @@ function AccountMenu({
             >
               <UserRound className="size-4" aria-hidden="true" />
               Profile
+            </Link>
+
+            <Link
+              className="flex h-12 items-center gap-3 rounded-full px-4 text-sm font-medium text-ink transition hover:bg-surface-muted"
+              href="/membership"
+              onClick={closeMenu}
+              tabIndex={isOpen ? 0 : -1}
+            >
+              <CreditCard className="size-4" aria-hidden="true" />
+              Membership
             </Link>
 
             <Link

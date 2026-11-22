@@ -1,6 +1,6 @@
 # Crushclub
 
-Cruschclub (formerly: Streetz) is a Nigerian-focused social membership platform for paid community access, social discovery, public rooms, and event experiences.
+Crushclub (formerly Streetz) is a Nigerian social discovery and events platform. Accounts are free. Users can buy event tickets and optionally support Crushclub with a 30-day membership.
 
 ## Stack
 

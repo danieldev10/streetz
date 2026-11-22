@@ -259,3 +259,74 @@ test("ticket check-in is concurrency-safe and idempotent", { skip: !connectionSt
     await Promise.all([prisma.$disconnect(), competingPrisma.$disconnect()]);
   }
 });
+
+test("an expired buyer can settle an old checkout and then buy tickets at ticket-only prices", { skip: !connectionString }, async () => {
+  const prisma = createClient();
+  const service = new PaymentsService(prisma, config());
+  const unique = require("node:crypto").randomUUID();
+  const user = await prisma.user.create({ data: {
+    email: unique + "@example.invalid", displayName: "Returning buyer", passwordHash: "unused",
+    subscriptionStatus: "ACTIVE", subscriptionEndsAt: new Date(0),
+  } });
+  const event = await prisma.event.create({ data: {
+    title: "Existing event", slug: unique, category: "Music", venue: "Test venue", city: "Lagos",
+    startsAt: new Date(Date.now() + 86400000), status: "PUBLISHED",
+    ticketTypes: { create: [{ name: "Regular", priceKobo: 1500000, capacity: 5, maxTicketsPerUser: 4 },
+      { name: "VIP", priceKobo: 0, capacity: 3, maxTicketsPerUser: 2 }] },
+  }, include: { ticketTypes: true } });
+  const paid = event.ticketTypes.find((tier) => tier.name === "Regular");
+  const free = event.ticketTypes.find((tier) => tier.name === "VIP");
+  const oldReference = "CCLJOIN-" + unique;
+  const jobKeys = [];
+  try {
+    const reserved = await service.reserveEventTicketsForPayment(user.id, event.id, { ticketTypeId: paid.id }, { allowFreeTickets: false });
+    const amount = paid.priceKobo + 100000;
+    const legacy = await prisma.payment.create({ data: {
+      userId: user.id, purpose: "MEMBERSHIP_EVENT_TICKET", providerReference: oldReference, amountKobo: amount,
+      providerMetadata: { eventId: event.id, ticketAmountKobo: paid.priceKobo, membershipAmountKobo: 100000, ticketIds: reserved.ticketIds },
+    } });
+    jobKeys.push("ticket-email:payment:" + legacy.id);
+    let providerStatus = "processing";
+    service.callPaystack = async (path) => {
+      assert.equal(path, "/transaction/verify/" + oldReference);
+      return { status: true, data: { status: providerStatus, amount, currency: "NGN" } };
+    };
+    const buy = () => service.initializeEventTicketCheckout(user.id, event.id, { ticketTypeId: paid.id, quantity: 2 });
+    await assert.rejects(buy, /in progress/);
+    providerStatus = "success";
+    await assert.rejects(buy, /previous payment was received/i);
+    const settled = await service.verifyEventTicketCheckoutPayment(user.id, oldReference);
+    assert.equal(settled.ticket.code, reserved.primaryTicket.code);
+    assert.equal(settled.subscriptionEndsAt.getTime(), (await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).subscriptionEndsAt.getTime());
+    assert.ok(settled.subscriptionEndsAt.getTime() < Date.now() + 31 * 86400000);
+    assert.equal(await prisma.backgroundJob.count({ where: { key: jobKeys[0] } }), 1);
+
+    // Model the same buyer returning after the paid period has ended.
+    await prisma.user.update({ where: { id: user.id }, data: { subscriptionEndsAt: new Date(0) } });
+    service.callPaystack = async (path, options) => {
+      assert.equal(path, "/transaction/initialize");
+      const payload = JSON.parse(options.body);
+      assert.equal(payload.amount, paid.priceKobo * 2);
+      assert.equal(payload.metadata.purpose, "EVENT_TICKET");
+      return { status: true, data: { authorization_url: "https://example.invalid/pay", access_code: "fixture" } };
+    };
+    const checkout = await buy();
+    assert.equal(checkout.membershipAmountKobo, 0);
+    assert.equal(checkout.totalAmountKobo, paid.priceKobo * 2);
+    assert.equal((await prisma.payment.findUniqueOrThrow({ where: { providerReference: checkout.reference } })).purpose, "EVENT_TICKET");
+    const freeCheckout = await service.initializeEventTicketCheckout(user.id, event.id, { ticketTypeId: free.id, quantity: 2 });
+    jobKeys.push("ticket-email:free:" + freeCheckout.ticketId);
+    assert.equal(freeCheckout.totalAmountKobo, 0);
+    assert.equal(freeCheckout.tickets.length, 2);
+    assert.ok(freeCheckout.tickets.every((ticket) => ticket.status === "PAID"));
+    assert.equal(await prisma.backgroundJob.count({ where: { key: jobKeys[1] } }), 1);
+    assert.equal((await prisma.user.findUniqueOrThrow({ where: { id: user.id } })).subscriptionEndsAt.getTime(), 0);
+    assert.equal((await prisma.ticket.findUniqueOrThrow({ where: { id: settled.ticket.id } })).code, settled.ticket.code);
+  } finally {
+    await prisma.backgroundJob.deleteMany({ where: { key: { in: jobKeys } } });
+    await prisma.payment.deleteMany({ where: { userId: user.id } });
+    await prisma.event.delete({ where: { id: event.id } });
+    await prisma.user.delete({ where: { id: user.id } });
+    await prisma.$disconnect();
+  }
+});

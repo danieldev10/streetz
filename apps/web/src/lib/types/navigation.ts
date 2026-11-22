@@ -8,5 +8,6 @@ export type TabKey =
   | "admin"
   | "reports"
   | "users"
+  | "membership"
   | "settings"
   | "support";

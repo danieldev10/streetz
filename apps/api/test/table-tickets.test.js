@@ -32,7 +32,7 @@ test("table purchases cannot oversell a size, keep limits independent and charge
   const make = () => new PrismaClient({ adapter: new PrismaPg({ connectionString: process.env.TEST_DATABASE_URL }) });
   const one = make(), two = make(), suffix = randomUUID();
   const config = { get: () => undefined, getOrThrow: (key) => key === "WEB_APP_URL" ? "https://example.invalid" : "fixture-only-secret" };
-  const users = await Promise.all([1, 2].map((n) => one.user.create({ data: { email: `table-${suffix}-${n}@example.invalid`, displayName: "Table fixture", passwordHash: "unused", subscriptionStatus: "ACTIVE", subscriptionEndsAt: new Date(Date.now() + 86400000) } })));
+  const users = await Promise.all([1, 2].map((n) => one.user.create({ data: { email: `table-${suffix}-${n}@example.invalid`, displayName: "Table fixture", passwordHash: "unused" } })));
   const event = await one.event.create({ data: { title: "Table fixture", slug: `table-${suffix}`, category: "Nightlife", venue: "Fixture", city: "Lagos", startsAt: new Date(Date.now() + 86400000), status: "PUBLISHED", ticketTypes: { create: TABLE_TICKET_TIER_NAMES.map((name, i) => ({ name, priceKobo: 5000000 + i * 1000000, capacity: i ? 3 : 1, maxTicketsPerUser: i ? 2 : 1 })) } }, include: { ticketTypes: true } });
   const first = new PaymentsService(one, config), second = new PaymentsService(two, config);
   const four = event.ticketTypes.find((t) => t.name === "Table of 4"), five = event.ticketTypes.find((t) => t.name === "Table of 5");

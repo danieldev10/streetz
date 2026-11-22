@@ -13,7 +13,6 @@ import { appContentClassName, appFrameClassName, appSidebarClassName, DesktopHea
 import { BrandLogo } from "@/components/brand-logo";
 import { PrivacyPolicyLink } from "@/components/privacy-policy-link";
 import { useSession } from "@/components/app/session-provider";
-import { isActiveMember } from "@/lib/api";
 import { useDialogFocus } from "@/lib/use-dialog-focus";
 import type { ChatRoom, MatchThread, StreetzUser, TabKey } from "@/lib/types";
 
@@ -37,14 +36,14 @@ function getPromptCopy(kind: AuthPromptKind) {
   if (kind === "eventTicket") {
     return {
       title: "Create an account to continue",
-      body: "Sign up and activate your membership to buy or book event tickets.",
+      body: "Sign up or log in to buy your tickets.",
     };
   }
 
   if (kind === "roomJoin") {
     return {
       title: "Create an account to join event chats",
-      body: "Event chats are available to active members. You can join the conversation before getting a ticket.",
+      body: "You can join the conversation before getting a ticket.",
     };
   }
 
@@ -57,7 +56,7 @@ function getPromptCopy(kind: AuthPromptKind) {
 
   return {
     title: "Create an account to continue",
-    body: "This part of crushclub requires an active member account.",
+    body: "Sign up or log in to continue.",
   };
 }
 
@@ -189,7 +188,7 @@ function PublicAppShell({ activeTab, children, onRequestAuth }: { activeTab: Tab
             </Link>
           </div>
           <nav className="mt-8 grid gap-2">
-            {tabs.map((tab) => (
+            {tabs.filter((tab) => tab.id !== "membership").map((tab) => (
               <PublicNavButton
                 key={tab.id}
                 tab={tab}
@@ -277,7 +276,7 @@ export function PublicRoute({ activeTab, children }: {
   const { status, token, user, logout } = useSession();
   const nextPath = useReturnPath();
   const [authPromptKind, setAuthPromptKind] = useState<AuthPromptKind | null>(null);
-  const canUseMemberShell = status === "authenticated" && Boolean(token) && isActiveMember(user);
+  const canUseMemberShell = status === "authenticated" && Boolean(token) && user?.accountStatus === "ACTIVE";
   const publicRenderProps = useMemo<PublicRouteRenderProps>(() => ({
     ...emptyRenderProps,
     token: null,

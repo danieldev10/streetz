@@ -591,7 +591,7 @@ export function NotificationsTab({
                           <div className="min-w-0 flex-1">
                             <p className="truncate text-sm font-semibold text-ink">Membership expiring soon</p>
                             <p className="mt-0.5 truncate text-xs text-ink-600">
-                              Renews or expires on {formatEventDate(alert.subscriptionEndsAt)}
+                              Paid through {formatEventDate(alert.subscriptionEndsAt)}
                             </p>
                           </div>
                         </ActionButton>

@@ -14,7 +14,7 @@ import { type AuthPromptKind } from "@/components/app/public-route";
 import { useToast } from "@/components/app/toast-provider";
 import { MediaDetailSkeleton } from "@/components/skeletons";
 import { ApiError, apiRequest, authHeaders, downloadApiFile, getUserErrorMessage } from "@/lib/api";
-import { consumePendingEventCheckoutNotice, savePendingEventCheckout } from "@/lib/pending-event-checkout";
+import { clearPendingEventCheckout, getPendingEventCheckout, savePendingEventCheckout, type PendingEventCheckout } from "@/lib/pending-event-checkout";
 import { getAbsoluteAppUrl, shareOrCopyLink } from "@/lib/share";
 import type { StreetzEvent, StreetzEventTicket, StreetzEventTicketType, StreetzUser, TicketStatus } from "@/lib/types";
 import type { GuestTicketBooking } from "@/features/events/ticket-checkout-modal";
@@ -99,6 +99,7 @@ export function EventTicketsTab({
   const [isLoading, setIsLoading] = useState(!isAdmin && initialEvent === undefined);
   const [activeEventId, setActiveEventId] = useState<string | null>(null);
   const [isRoomBusy, setIsRoomBusy] = useState(false);
+  const [resumedCheckout, setResumedCheckout] = useState<PendingEventCheckout | null>(null);
   const [isCheckoutOpen, setIsCheckoutOpen] = useState(false);
   const [guestTicketsUrl, setGuestTicketsUrl] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -128,18 +129,6 @@ export function EventTicketsTab({
   const isBusy = activeEventId === event?.id;
 
   useEffect(() => {
-    const checkoutNotice = consumePendingEventCheckoutNotice();
-
-    if (!checkoutNotice) {
-      return undefined;
-    }
-
-    const timer = window.setTimeout(() => setNotice(checkoutNotice), 0);
-
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
     let isCancelled = false;
     let pending = false;
     let lastRefreshAt = 0;
@@ -158,6 +147,16 @@ export function EventTicketsTab({
 
         if (!isCancelled) {
           setEvent(response);
+          const checkout = !isGuest && view === "details" ? getPendingEventCheckout() : null;
+          if (checkout?.eventId === eventId) {
+            clearPendingEventCheckout();
+            if (isBookableEvent(response) && getEventTicketTypes(response).some((tier) => tier.id === checkout.ticketTypeId)) {
+              setResumedCheckout(checkout);
+              setIsCheckoutOpen(true);
+            } else {
+              setNotice("Your previous ticket selection is no longer available.");
+            }
+          }
         }
       } catch (error) {
         if (!isCancelled) {
@@ -195,7 +194,7 @@ export function EventTicketsTab({
       window.removeEventListener("pageshow", refreshOnReturn);
       document.removeEventListener("visibilitychange", refreshOnReturn);
     };
-  }, [eventId, initialEvent, isAdmin, isGuest, token]);
+  }, [eventId, initialEvent, isAdmin, isGuest, token, view]);
 
   async function shareEvent(ticket?: StreetzEventTicket) {
     if (!event) {
@@ -226,6 +225,7 @@ export function EventTicketsTab({
     setNotice(null);
     try {
       await import("@/features/events/ticket-checkout-modal");
+      setResumedCheckout(null);
       setIsCheckoutOpen(true);
     } catch (error) {
       setNotice(getUserErrorMessage(error));
@@ -362,7 +362,9 @@ export function EventTicketsTab({
           isGuest={isGuest}
           isBusy={isBusy}
           errorMessage={notice}
-          onClose={() => setIsCheckoutOpen(false)}
+          initialTicketTypeId={resumedCheckout?.ticketTypeId}
+          initialQuantity={resumedCheckout?.quantity}
+          onClose={() => { setIsCheckoutOpen(false); setResumedCheckout(null); }}
           onSubmit={bookEvent}
           onGuestBooked={applyGuestBooking}
         />

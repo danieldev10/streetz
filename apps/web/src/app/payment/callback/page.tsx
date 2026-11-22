@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { LoadingState } from "@/components/loading-state";
@@ -14,6 +15,7 @@ function PaymentCallbackContent() {
   const searchParams = useSearchParams();
   const { token, status, refreshSession, updateSessionUser } = useSession();
   const [message, setMessage] = useState("Verifying your payment...");
+  const [restartEventPath, setRestartEventPath] = useState<string | null>(null);
   const hasStartedVerification = useRef(false);
 
   useEffect(() => {
@@ -28,7 +30,7 @@ function PaymentCallbackContent() {
     const savedToken = token;
     const isCombinedEventTicketPayment = purpose === "membership-event-ticket";
     const isEventTicketPayment = purpose === "event-ticket" || isCombinedEventTicketPayment;
-    const eventRedirectPath = eventId ? `/events/${eventId}` : "/events";
+    const eventRedirectPath = eventId ? `/events/${encodeURIComponent(eventId)}` : "/events";
 
     if (!reference) {
       window.setTimeout(() => setMessage("Payment reference was not returned. Please try again."), 0);
@@ -56,6 +58,12 @@ function PaymentCallbackContent() {
     })
       .then(async (response) => {
         if (response.status !== "SUCCESS") {
+          if (isCombinedEventTicketPayment && ["ABANDONED", "FAILED"].includes(response.status)) {
+            clearPendingEventCheckout();
+            setRestartEventPath(eventRedirectPath);
+            setMessage("This payment was not completed. Start a new checkout to pay only the ticket price.");
+            return;
+          }
           setMessage(response.status === "PENDING" ? "Your payment is still processing. Please check again shortly." : "Your payment was not completed. Please try again.");
           return;
         }
@@ -81,7 +89,7 @@ function PaymentCallbackContent() {
         if (isEventTicketPayment && !response.refundRequired) trackPurchase(response.analyticsPurchase);
 
         setMessage(isEventTicketPayment ? "Ticket confirmed. Taking you into crushclub..." : "Payment verified. Taking you into crushclub...");
-        window.setTimeout(() => router.replace(isEventTicketPayment ? eventRedirectPath : "/events"), 900);
+        window.setTimeout(() => router.replace(isEventTicketPayment ? eventRedirectPath : "/membership"), 900);
       })
       .catch((error) => {
         setMessage(getUserErrorMessage(error));
@@ -93,6 +101,8 @@ function PaymentCallbackContent() {
       <section className="w-full max-w-sm rounded-lg border border-border-soft bg-surface p-6 text-center">
         <BrandLogo size="payment" className="mx-auto" priority />
         <p className="mt-3 text-sm font-bold text-ink-500">{message}</p>
+        {restartEventPath && <Link className="mt-4 inline-block font-semibold text-brand-strong" href={restartEventPath}>Return to tickets</Link>}
+        {status === "unauthenticated" && <Link className="mt-4 inline-block font-semibold text-brand-strong" href={`/?mode=login&next=${encodeURIComponent("/payment/callback?" + searchParams.toString())}`}>Log in</Link>}
       </section>
     </main>
   );

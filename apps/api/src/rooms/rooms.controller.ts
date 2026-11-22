@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { UserRole } from "@prisma/client";
 import { CurrentUser } from "../auth/current-user.decorator";
-import { ActiveSubscriptionGuard } from "../auth/guards/active-subscription.guard";
+import { ActiveAccountGuard } from "../auth/guards/active-account.guard";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 import { Roles } from "../auth/roles.decorator";
@@ -30,31 +30,31 @@ export class RoomsController {
   }
 
   @Get("rooms")
-  @UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+  @UseGuards(JwtAuthGuard, ActiveAccountGuard)
   getRooms(@CurrentUser() user: AuthUser) {
     return this.roomsService.getActiveRooms(user.id);
   }
 
   @Get("rooms/:roomId/messages")
-  @UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+  @UseGuards(JwtAuthGuard, ActiveAccountGuard)
   getRoomMessages(@CurrentUser() user: AuthUser, @Param("roomId") roomId: string, @Query() page: MessagePageDto) {
     return this.roomsService.getRoomMessages(user.id, roomId, page);
   }
 
   @Get("rooms/:roomId/members")
-  @UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+  @UseGuards(JwtAuthGuard, ActiveAccountGuard)
   getRoomMembers(@CurrentUser() user: AuthUser, @Param("roomId") roomId: string) {
     return this.roomsService.getRoomMembers(user.id, roomId);
   }
 
   @Post("rooms/:roomId/join")
-  @UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+  @UseGuards(JwtAuthGuard, ActiveAccountGuard)
   joinRoom(@CurrentUser() user: AuthUser, @Param("roomId") roomId: string) {
     return this.roomsService.joinRoom(user.id, roomId);
   }
 
   @Post("rooms/:roomId/read")
-  @UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+  @UseGuards(JwtAuthGuard, ActiveAccountGuard)
   async markRoomRead(@CurrentUser() user: AuthUser, @Param("roomId") roomId: string) {
     const result = await this.roomsService.markRoomRead(user.id, roomId);
     this.roomsGateway.emitRoomReadNotification(user.id, roomId);
@@ -63,13 +63,13 @@ export class RoomsController {
   }
 
   @Post("rooms/:roomId/leave")
-  @UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+  @UseGuards(JwtAuthGuard, ActiveAccountGuard)
   leaveRoom(@CurrentUser() user: AuthUser, @Param("roomId") roomId: string) {
     return this.roomsService.leaveRoom(user.id, roomId);
   }
 
   @Post("rooms/:roomId/messages")
-  @UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+  @UseGuards(JwtAuthGuard, ActiveAccountGuard)
   async sendRoomMessage(
     @CurrentUser() user: AuthUser,
     @Param("roomId") roomId: string,

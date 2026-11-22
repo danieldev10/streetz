@@ -41,7 +41,6 @@ const FAILED_PAYMENT_STATUSES = [PaymentStatus.FAILED, PaymentStatus.ABANDONED, 
 type PendingLikeQueryContext = {
   connectionStatus: ConnectionStatus;
   excludedIds: Set<string>;
-  now: Date;
 };
 
 type CandidateUser = {
@@ -739,8 +738,7 @@ export class NotificationsService {
 
     return {
       connectionStatus,
-      excludedIds,
-      now: new Date()
+      excludedIds
     };
   }
 
@@ -752,8 +750,6 @@ export class NotificationsService {
       actor: {
         role: UserRole.USER,
         accountStatus: AccountStatus.ACTIVE,
-        subscriptionStatus: SubscriptionStatus.ACTIVE,
-        subscriptionEndsAt: { gt: context.now },
         profile: {
           is: {
             bio: { not: null },

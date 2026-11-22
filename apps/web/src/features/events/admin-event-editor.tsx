@@ -321,8 +321,7 @@ export function AdminEventEditor({
         <div className="rounded-[20px] border border-line/8 p-4">
           <span className="block text-sm font-semibold text-ink">Guest booking</span>
           <span className="mt-1 block text-xs leading-5 text-ink-600">
-            Free events automatically allow verified-email guest booking. Paid events remain
-            members-only.
+            Free events automatically allow verified-email guest booking. Buying a paid ticket requires a free account.
           </span>
         </div>
       </div>

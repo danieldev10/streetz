@@ -3,7 +3,7 @@ import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { UserRole } from "@prisma/client";
 import { CurrentUser } from "../auth/current-user.decorator";
-import { ActiveSubscriptionGuard } from "../auth/guards/active-subscription.guard";
+import { ActiveAccountGuard } from "../auth/guards/active-account.guard";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { RolesGuard } from "../auth/guards/roles.guard";
 import { Roles } from "../auth/roles.decorator";
@@ -59,25 +59,25 @@ export class EventsController {
   }
 
   @Get("events")
-  @UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+  @UseGuards(JwtAuthGuard, ActiveAccountGuard)
   getEvents(@CurrentUser() user: AuthUser) {
     return this.eventsService.getPublishedEvents(user.id);
   }
 
   @Get("events/history")
-  @UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+  @UseGuards(JwtAuthGuard, ActiveAccountGuard)
   getEventHistory(@CurrentUser() user: AuthUser) {
     return this.eventsService.getEventHistory(user.id);
   }
 
   @Get("events/:eventId/tickets")
-  @UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+  @UseGuards(JwtAuthGuard, ActiveAccountGuard)
   getEventTickets(@CurrentUser() user: AuthUser, @Param("eventId") eventId: string) {
     return this.eventsService.getEventTickets(user.id, eventId);
   }
 
   @Post("events/:eventId/book")
-  @UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+  @UseGuards(JwtAuthGuard, ActiveAccountGuard)
   bookFreeEvent(@CurrentUser() user: AuthUser, @Param("eventId") eventId: string, @Body() dto: BookEventDto) {
     return this.eventsService.bookFreeEvent(user.id, eventId, dto);
   }

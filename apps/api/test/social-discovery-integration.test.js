@@ -36,7 +36,6 @@ test("social discovery and introductions use the same adult pool without dating 
     const user = await prisma.user.create({
       data: {
         email: label + "-" + unique + "@example.com", displayName: label, passwordHash: "unused",
-        subscriptionStatus: "ACTIVE", subscriptionEndsAt: new Date(now.getTime() + 86_400_000),
         faceVerificationStatus: "VERIFIED", createdAt: now, lastDiscoveryActiveAt: now,
         profile: { create: {
           bio: "I enjoy meeting people at local events.", birthDate: new Date("1998-01-01"),
@@ -67,7 +66,9 @@ test("social discovery and introductions use the same adult pool without dating 
     const olderAdult = await createUser("older-adult", {}, { birthDate: new Date("1910-01-01") });
     const birthdayAdult = await createUser("eighteenth-birthday", {}, { birthDate: getAdultBirthDateCutoff(now) });
     const unconfirmed = await createUser("unconfirmed", { discoveryPreference: { create: {} } });
-    eligible.push(oldPreferences, olderAdult, birthdayAdult, unconfirmed);
+    eligible.push(oldPreferences, olderAdult, birthdayAdult, unconfirmed,
+      await createUser("expired", { subscriptionStatus: "ACTIVE", subscriptionEndsAt: new Date(now.getTime() - 1) }),
+      await createUser("paid", { subscriptionStatus: "ACTIVE", subscriptionEndsAt: new Date(now.getTime() + 86_400_000) }));
     const unverified = await createUser("unverified", { faceVerificationStatus: "FAILED" });
     const notStarted = await createUser("not-started", { faceVerificationStatus: "NOT_STARTED" });
     const bypassed = await createUser("bypassed", { faceVerificationOverrideReason: "PROTOTYPE_BYPASS" });
@@ -79,8 +80,6 @@ test("social discovery and introductions use the same adult pool without dating 
       createUser("missing-photo", {}, {}, false),
       createUser("incomplete", {}, { bio: "   " }),
       createUser("no-interests", {}, { interests: [] }),
-      createUser("expired", { subscriptionEndsAt: new Date(now.getTime() - 1) }),
-      createUser("inactive-membership", { subscriptionStatus: "INACTIVE" }),
       createUser("deactivated", { accountStatus: "DEACTIVATED" }),
       createUser("suspended", { accountStatus: "SUSPENDED" }),
       createUser("admin", { role: "ADMIN" }),
@@ -202,7 +201,7 @@ test("social discovery and introductions use the same adult pool without dating 
         assert.ok(person.age >= 18);
       }
       const publicIds = new Set(preview.people.map((person) => person.id));
-      for (const label of ["underage", "withdrawn", "missing-photo", "incomplete", "no-interests", "expired", "inactive-membership", "deactivated", "suspended", "admin"]) {
+      for (const label of ["underage", "withdrawn", "missing-photo", "incomplete", "no-interests", "deactivated", "suspended", "admin"]) {
         assert.equal(publicIds.has(byName.get(label).id), false, label);
       }
     });

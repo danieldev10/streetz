@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { AccountStatus, ConnectionStatus, MatchStatus, Prisma, SubscriptionStatus, UserRole } from "@prisma/client";
+import { AccountStatus, ConnectionStatus, MatchStatus, Prisma, UserRole } from "@prisma/client";
 import { calculateAge } from "../common/age";
 import { countCheckedInStandardEvents } from "../common/attendance";
 import { isProfileSetupComplete } from "../common/profile-readiness";
@@ -81,8 +81,6 @@ type RequestParticipant = Prisma.UserGetPayload<{
     role: true;
     accountStatus: true;
     suspendedUntil: true;
-    subscriptionStatus: true;
-    subscriptionEndsAt: true;
     profile: true;
     photos: { select: { id: true } };
   };
@@ -98,7 +96,7 @@ export class MessagesService {
   ) {}
 
   async getMatches(userId: string) {
-    await this.ensureActiveSubscriber(userId);
+    await this.ensureActiveAccount(userId);
 
     const matches = await this.prisma.match.findMany({
       where: {
@@ -155,7 +153,7 @@ export class MessagesService {
   }
 
   async getConversationRequests(userId: string) {
-    await this.ensureActiveSubscriber(userId);
+    await this.ensureActiveAccount(userId);
 
     const requests = await this.prisma.match.findMany({
       where: {
@@ -174,7 +172,7 @@ export class MessagesService {
   }
 
   async createConversationRequest(userId: string, targetUserId: string, rawBody: string) {
-    await this.ensureActiveSubscriber(userId);
+    await this.ensureActiveAccount(userId);
     this.ensureDifferentUsers(userId, targetUserId);
     const { body } = normalizeMessageContent(rawBody);
     const pair = this.getConversationPair(userId, targetUserId);
@@ -286,7 +284,7 @@ export class MessagesService {
   }
 
   async acceptConversationRequest(userId: string, conversationId: string) {
-    await this.ensureActiveSubscriber(userId);
+    await this.ensureActiveAccount(userId);
     const request = await this.getReceivedRequest(userId, conversationId);
     const requesterId = request.requestedById!;
     const [requester, recipient, blockStatus] = await Promise.all([
@@ -310,7 +308,7 @@ export class MessagesService {
   }
 
   async declineConversationRequest(userId: string, conversationId: string) {
-    await this.ensureActiveSubscriber(userId);
+    await this.ensureActiveAccount(userId);
     const request = await this.getReceivedRequest(userId, conversationId);
 
     await this.prisma.match.update({
@@ -403,7 +401,7 @@ export class MessagesService {
   }
 
   async unmatch(userId: string, matchId: string) {
-    await this.ensureActiveSubscriber(userId);
+    await this.ensureActiveAccount(userId);
 
     const match = await this.prisma.match.findFirst({
       where: {
@@ -447,7 +445,7 @@ export class MessagesService {
   }
 
   async closeConversation(userId: string, conversationId: string) {
-    await this.ensureActiveSubscriber(userId);
+    await this.ensureActiveAccount(userId);
 
     const conversation = await this.prisma.match.findFirst({
       where: {
@@ -475,7 +473,7 @@ export class MessagesService {
   }
 
   async getUnreadDirectMessageCount(userId: string) {
-    await this.ensureActiveSubscriber(userId);
+    await this.ensureActiveAccount(userId);
 
     const matches = await this.prisma.match.findMany({
       where: {
@@ -516,7 +514,7 @@ export class MessagesService {
   }
 
   async assertMatchParticipant(userId: string, matchId: string) {
-    await this.ensureActiveSubscriber(userId);
+    await this.ensureActiveAccount(userId);
 
     const match = await this.prisma.match.findFirst({
       where: {
@@ -540,12 +538,12 @@ export class MessagesService {
     return `match:${matchId}`;
   }
 
-  private async ensureActiveSubscriber(userId: string) {
+  private async ensureActiveAccount(userId: string) {
     const user = await this.prisma.user.findUnique({
       where: { id: userId },
       select: {
-        subscriptionStatus: true,
-        subscriptionEndsAt: true,
+
+
         accountStatus: true,
         suspendedUntil: true
       }
@@ -559,16 +557,6 @@ export class MessagesService {
 
     if (accountBlock) {
       throw new ForbiddenException(accountBlock);
-    }
-
-    const subscriptionEndsAt = user.subscriptionEndsAt;
-
-    if (
-      user.subscriptionStatus !== SubscriptionStatus.ACTIVE ||
-      subscriptionEndsAt === null ||
-      subscriptionEndsAt <= new Date()
-    ) {
-      throw new ForbiddenException("Active crushclub membership required.");
     }
   }
 
@@ -775,8 +763,6 @@ export class MessagesService {
         role: true,
         accountStatus: true,
         suspendedUntil: true,
-        subscriptionStatus: true,
-        subscriptionEndsAt: true,
         profile: true,
         photos: { select: { id: true }, take: 1 }
       }
@@ -798,13 +784,7 @@ export class MessagesService {
       senderBlock ||
       targetBlock ||
       sender.role !== UserRole.USER ||
-      target.role !== UserRole.USER ||
-      sender.subscriptionStatus !== SubscriptionStatus.ACTIVE ||
-      !sender.subscriptionEndsAt ||
-      sender.subscriptionEndsAt <= now ||
-      target.subscriptionStatus !== SubscriptionStatus.ACTIVE ||
-      !target.subscriptionEndsAt ||
-      target.subscriptionEndsAt <= now
+      target.role !== UserRole.USER
     ) {
       throw new ForbiddenException("This profile is not available for messages.");
     }

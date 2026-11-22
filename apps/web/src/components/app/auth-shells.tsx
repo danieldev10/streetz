@@ -1,7 +1,7 @@
 "use client";
 
 import { ActionButton } from "@/components/action-button";
-import type { FormEvent, ReactNode } from "react";
+import type { FormEvent } from "react";
 import { LogOut, RotateCcw } from "lucide-react";
 import { PASSWORD_MAX_LENGTH, PASSWORD_MIN_LENGTH } from "@/lib/auth-constraints";
 import { BrandLogo } from "@/components/brand-logo";
@@ -155,67 +155,6 @@ export function AuthShell({
             </a>
           ) : null}
         </form>
-      </section>
-    </main>
-  );
-}
-
-export function PaywallShell({
-  user,
-  message,
-  isStartingPayment,
-  title = "Subscribe for ₦1,000/month.",
-  buttonLabel = "Pay with Paystack",
-  isActionDisabled = false,
-  children,
-  onStartSubscription,
-  onLogout,
-}: {
-  user: StreetzUser;
-  message: string | null;
-  isStartingPayment: boolean;
-  title?: string;
-  buttonLabel?: string;
-  isActionDisabled?: boolean;
-  children?: ReactNode;
-  onStartSubscription: () => void;
-  onLogout: () => void;
-}) {
-  return (
-    <main className="grid min-h-screen place-items-center bg-surface px-5 py-8 text-ink">
-      <section className="w-full max-w-2xl overflow-hidden rounded-[28px] border border-line/5 bg-surface shadow-[0_2px_4px_rgba(0,0,0,0.03)]">
-        <div className="bg-[linear-gradient(180deg,var(--color-brand-wash)_0%,var(--color-surface)_100%)] p-6">
-          <div className="flex items-start justify-between gap-4">
-            <div>
-              <BrandLogo size="header" priority />
-              <p className="mt-2 text-sm font-medium text-ink-600">{user.displayName}</p>
-            </div>
-            <button
-              className="inline-flex size-10 items-center justify-center rounded-full border border-line/8 bg-surface text-ink"
-              onClick={onLogout}
-              aria-label="Logout"
-              title="Logout"
-            >
-              <LogOut className="size-4" aria-hidden="true" />
-            </button>
-          </div>
-          <h1 className="mt-10 text-3xl font-semibold leading-tight md:text-5xl">{title}</h1>
-        </div>
-
-        <div className="p-6">
-          {children}
-
-          {message ? <p className="mb-4 rounded-2xl bg-warning-tint p-3 text-sm font-medium text-warning">{message}</p> : null}
-
-          <ActionButton
-            isLoading={isStartingPayment}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-full bg-brand-solid px-5 text-sm font-medium text-white shadow-[0_1px_2px_rgba(0,0,0,0.06)] disabled:cursor-not-allowed disabled:opacity-60"
-            onClick={onStartSubscription}
-            disabled={isStartingPayment || isActionDisabled}
-          >
-            {isStartingPayment ? "Opening Paystack" : buttonLabel}
-          </ActionButton>
-        </div>
       </section>
     </main>
   );

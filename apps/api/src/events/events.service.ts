@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { EventBookingAccess, EventStatus, EventType, PaymentPurpose, PaymentStatus, Prisma, SubscriptionStatus, TicketStatus, UserRole } from "@prisma/client";
+import { EventBookingAccess, EventStatus, EventType, PaymentPurpose, PaymentStatus, Prisma, TicketStatus, UserRole } from "@prisma/client";
 import { randomBytes } from "crypto";
 import { PrismaService } from "../prisma/prisma.service";
 import { StorageService } from "../storage/storage.service";
@@ -804,8 +804,6 @@ export class EventsService {
       where: { id: userId },
       select: {
         role: true,
-        subscriptionStatus: true,
-        subscriptionEndsAt: true,
         accountStatus: true,
         suspendedUntil: true
       }
@@ -819,20 +817,6 @@ export class EventsService {
 
     if (accountBlock) {
       throw new ForbiddenException(accountBlock);
-    }
-
-    if (user.role === UserRole.ADMIN) {
-      return user;
-    }
-
-    const subscriptionEndsAt = user.subscriptionEndsAt;
-
-    if (
-      user.subscriptionStatus !== SubscriptionStatus.ACTIVE ||
-      subscriptionEndsAt === null ||
-      subscriptionEndsAt <= new Date()
-    ) {
-      throw new ForbiddenException("Active crushclub membership required.");
     }
 
     return user;

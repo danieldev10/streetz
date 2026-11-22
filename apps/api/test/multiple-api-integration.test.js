@@ -89,7 +89,7 @@ test("two real API processes share messages, limits and ticket transactions and 
   let proxy;
   const createUser = async (name) => {
     const user = await prisma.user.create({ data: { email: name + "-" + prefix + "@example.test", displayName: name,
-      passwordHash: "unused", subscriptionStatus: "ACTIVE", subscriptionEndsAt: new Date(Date.now() + 86_400_000),
+      passwordHash: "unused",
       profile: { create: { bio: "A synthetic complete profile", birthDate: new Date("1998-01-01"),
         city: "Lagos", state: "Lagos", connectionStatus: "CHILL", interests: ["Music"] } },
       photos: { create: { url: "https://cdn.example/test.jpg", slot: 0, sortOrder: 0 } } } });
@@ -175,7 +175,7 @@ test("two real API processes share messages, limits and ticket transactions and 
       assert.equal(denied.connected, false);
     });
 
-    await t.test("subscribers without tickets can join paid-event rooms and send across replicas; guests stay read-only", async () => {
+    await t.test("free accounts without tickets can join paid-event rooms and send across replicas; guests stay read-only", async () => {
       const event = await prisma.event.create({ data: { title: "Replica event", slug: "replica-" + prefix,
         category: "Community", venue: "Test venue", city: "Lagos", startsAt: new Date(Date.now() + 86_400_000),
         status: "PUBLISHED", ticketTypes: { create: { name: "Regular", priceKobo: 500_000, capacity: 10 } },
@@ -206,13 +206,13 @@ test("two real API processes share messages, limits and ticket transactions and 
       assert.equal(await prisma.chatMessage.count({ where: { roomId: event.room.id } }), before);
       assert.equal((await request(b, `/rooms/${event.room.id}/messages`, bob, { body: "HTTP chat before buying" })).status, 201);
       assert.equal((await request(b, `/rooms/${event.room.id}/messages`, null, { body: "Anonymous send" })).status, 401);
-      await prisma.user.update({ where: { id: bob.id }, data: { subscriptionEndsAt: new Date(Date.now() - 1_000) } });
-      assert.equal((await request(b, `/rooms/${event.room.id}/messages`, bob, { body: "Expired send" })).status, 403);
-      assert.equal((await acknowledgement(receiver, "room-message:send", { roomId: event.room.id, body: "Expired socket send" })).ok, false);
+      await prisma.user.update({ where: { id: bob.id }, data: { subscriptionStatus: "ACTIVE", subscriptionEndsAt: new Date(Date.now() - 1_000) } });
+      assert.equal((await request(b, `/rooms/${event.room.id}/messages`, bob, { body: "Expired send" })).status, 201);
+      assert.equal((await acknowledgement(receiver, "room-message:send", { roomId: event.room.id, body: "Expired socket send" })).ok, true);
       await prisma.user.update({ where: { id: bob.id }, data: { subscriptionEndsAt: new Date(Date.now() + 86_400_000) } });
     });
 
-    await t.test("ordinary subscribers cannot open check-in or scan tickets", async () => {
+    await t.test("ordinary accounts cannot open check-in or scan tickets", async () => {
       const eventId = events[0];
       assert.equal((await request(a, "/admissions/events", alice)).status, 403);
       assert.equal((await request(a, `/admissions/events/${eventId}`, alice)).status, 403);
