@@ -65,7 +65,7 @@ export function AdminDashboard({ token }: { token: string }) {
         tone: "brand",
       },
       {
-        label: "Active members",
+        label: "Paid members",
         value: formatNumber(metrics.members.activeSubscribers),
         helper: `${formatPercent(metrics.members.activeSubscribers, metrics.members.total)} of members`,
         icon: UserCheck,

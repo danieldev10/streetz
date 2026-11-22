@@ -2,7 +2,7 @@ import { Body, Controller, Get, Param, Post, Query, UseGuards } from "@nestjs/co
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { CurrentUser } from "../auth/current-user.decorator";
-import { ActiveSubscriptionGuard } from "../auth/guards/active-subscription.guard";
+import { ActiveAccountGuard } from "../auth/guards/active-account.guard";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { AuthUser } from "../auth/types/auth-user";
 import { MessagePageDto } from "../common/dto/message-page.dto";
@@ -13,7 +13,7 @@ import { MessagesService } from "./messages.service";
 
 @ApiTags("matches")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+@UseGuards(JwtAuthGuard, ActiveAccountGuard)
 @Controller("matches")
 export class MessagesController {
   constructor(
@@ -64,7 +64,7 @@ export class MessagesController {
 
 @ApiTags("conversations")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+@UseGuards(JwtAuthGuard, ActiveAccountGuard)
 @Controller("conversations")
 export class ConversationsController {
   constructor(

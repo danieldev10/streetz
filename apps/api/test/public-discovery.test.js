@@ -6,7 +6,7 @@ const { DiscoveryService } = require("../dist/src/discovery/discovery.service.js
 const { DiscoveryController } = require("../dist/src/discovery/discovery.controller.js");
 const { PublicDiscoveryController } = require("../dist/src/discovery/public-discovery.controller.js");
 const { JwtAuthGuard } = require("../dist/src/auth/guards/jwt-auth.guard.js");
-const { ActiveSubscriptionGuard } = require("../dist/src/auth/guards/active-subscription.guard.js");
+const { ActiveAccountGuard } = require("../dist/src/auth/guards/active-account.guard.js");
 
 function candidate(overrides = {}) {
   return {
@@ -74,8 +74,8 @@ test("guest database read excludes withdrawn and ineligible accounts and has a f
   assert.equal(query.where.profile.is.discoveryLive, true);
   assert.equal(query.where.accountStatus, "ACTIVE");
   assert.equal(query.where.role, "USER");
-  assert.equal(query.where.subscriptionStatus, "ACTIVE");
-  assert.ok(query.where.subscriptionEndsAt.gt instanceof Date);
+  assert.equal(query.where.subscriptionStatus, undefined);
+  assert.equal(query.where.subscriptionEndsAt, undefined);
   assert.equal(query.where.faceVerificationStatus, undefined);
   assert.equal(query.where.discoveryPreference, undefined);
   assert.equal(query.where.profile.is.discoveryGender, undefined);
@@ -121,7 +121,7 @@ test("legacy thumbnail URLs remain usable without exposing original photo fields
 });
 
 test("public preview is uncached and member discovery retains its authentication guards", () => {
-  assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, DiscoveryController), [JwtAuthGuard, ActiveSubscriptionGuard]);
+  assert.deepEqual(Reflect.getMetadata(GUARDS_METADATA, DiscoveryController), [JwtAuthGuard, ActiveAccountGuard]);
   assert.equal(Reflect.getMetadata(GUARDS_METADATA, PublicDiscoveryController), undefined);
   assert.deepEqual(Reflect.getMetadata(HEADERS_METADATA, PublicDiscoveryController.prototype.getPeople), [{ name: "Cache-Control", value: "no-store" }]);
   assert.equal(Reflect.getMetadata("THROTTLER:LIMITdefault", PublicDiscoveryController.prototype.getPeople), 30);

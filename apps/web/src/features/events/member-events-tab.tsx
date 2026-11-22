@@ -93,6 +93,19 @@ export function MemberEventsTab({ token, user, initialEvents, onAuthRequired }: 
   const queryClient = useQueryClient();
   const { showToast } = useToast();
   const isGuest = !token || !user;
+  useEffect(() => {
+    if (!user || user.subscriptionStatus !== "ACTIVE" || !user.subscriptionEndsAt || Date.parse(user.subscriptionEndsAt) <= Date.now()) return;
+    const key = `ccl.optional-membership-notice.${user.id}`;
+    try {
+      if (window.localStorage.getItem(key)) return;
+      window.localStorage.setItem(key, "seen");
+    } catch {
+      // The Membership page also explains access when storage is unavailable.
+      return;
+    }
+    showToast("Membership is now optional. Your paid period is honored, and you keep access when it ends.", { durationMs: 8000 });
+  }, [showToast, user]);
+
   const eventCacheScope = isGuest ? "public" : "member";
   const cachedInitialEvents = initialEvents ?? queryClient.getQueryData<StreetzEvent[]>(queryKeys.events(eventCacheScope));
   const [events, setEvents] = useState<StreetzEvent[]>(() => cachedInitialEvents ?? []);

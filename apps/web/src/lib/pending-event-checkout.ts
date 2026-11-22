@@ -6,7 +6,6 @@ export type PendingEventCheckout = {
 };
 
 const PENDING_EVENT_CHECKOUT_KEY = "crushclub_pending_event_checkout";
-const PENDING_EVENT_CHECKOUT_NOTICE_KEY = "crushclub_pending_event_checkout_notice";
 const PENDING_EVENT_CHECKOUT_MAX_AGE_MS = 30 * 60 * 1000;
 
 function isPendingEventCheckout(value: unknown): value is PendingEventCheckout {
@@ -69,22 +68,3 @@ export function clearPendingEventCheckout() {
 
   window.localStorage.removeItem(PENDING_EVENT_CHECKOUT_KEY);
 }
-export function savePendingEventCheckoutNotice(message: string) {
-  if (typeof window === "undefined") {
-    return;
-  }
-
-  window.sessionStorage.setItem(PENDING_EVENT_CHECKOUT_NOTICE_KEY, message);
-}
-
-export function consumePendingEventCheckoutNotice() {
-  if (typeof window === "undefined") {
-    return null;
-  }
-
-  const message = window.sessionStorage.getItem(PENDING_EVENT_CHECKOUT_NOTICE_KEY);
-  window.sessionStorage.removeItem(PENDING_EVENT_CHECKOUT_NOTICE_KEY);
-
-  return message;
-}
-

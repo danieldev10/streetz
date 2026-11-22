@@ -17,10 +17,10 @@ test("members can chat before booking; guests stay read-only and cancelled event
   assert.equal((await service.formatEvent(event, options)).room, null);
 });
 
-test("event chats still reject expired memberships and blocked accounts", async () => {
+test("event chats reject blocked accounts", async () => {
   for (const overrides of [
-    { subscriptionEndsAt: new Date("2000-01-01") },
-    { subscriptionStatus: SubscriptionStatus.INACTIVE },
+    { accountStatus: AccountStatus.SUSPENDED },
+    { accountStatus: AccountStatus.DEACTIVATED },
     { accountStatus: AccountStatus.BANNED },
   ]) {
     const service = new RoomsService({ user: { findUnique: async () => ({

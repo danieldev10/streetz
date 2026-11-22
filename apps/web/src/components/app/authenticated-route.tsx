@@ -1,16 +1,16 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { AccountStatusShell, PaywallShell } from "@/components/app/auth-shells";
+import { AccountStatusShell } from "@/components/app/auth-shells";
 import { MemberApp, type MemberAppRenderProps } from "@/components/app/member-app";
 import { CardGridSkeleton } from "@/components/card-grid-skeleton";
 import { ListSkeleton, StatGridSkeleton } from "@/components/skeletons";
 import { DiscoveryLoadingView } from "@/features/discovery/discovery-loading-view";
 import { useSession } from "@/components/app/session-provider";
 import { appContentClassName, appFrameClassName, appSidebarClassName, DesktopHeader } from "@/components/app/desktop-layout";
-import { apiRequest, authHeaders, getUserErrorMessage, isActiveMember } from "@/lib/api";
+import { apiRequest, authHeaders, getUserErrorMessage } from "@/lib/api";
 import type { StreetzUser, TabKey } from "@/lib/types";
 
 function getDefaultRoute(user: StreetzUser) {
@@ -99,18 +99,17 @@ export function AuthenticatedRoute({
 }) {
   const router = useRouter();
   const { status, token, user, updateSessionUser, logout } = useSession();
-  const [isStartingPayment, setIsStartingPayment] = useState(false);
   const [isSubmittingAccount, setIsSubmittingAccount] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
-  const canEnterApp = useMemo(() => isActiveMember(user), [user]);
+  const canEnterApp = user?.accountStatus === "ACTIVE";
   const isAllowed = user ? isRouteAllowed(user, activeTab, adminOnly) : false;
 
   useEffect(() => {
     if (status === "unauthenticated") {
-      router.replace("/?mode=login");
+      router.replace(activeTab === "membership" ? "/?mode=login&next=/membership" : "/?mode=login");
     }
-  }, [router, status]);
+  }, [activeTab, router, status]);
 
   useEffect(() => {
     if (!user || !canEnterApp || isAllowed) {
@@ -119,46 +118,6 @@ export function AuthenticatedRoute({
 
     router.replace(getDefaultRoute(user));
   }, [canEnterApp, isAllowed, router, user]);
-
-  async function startSubscription() {
-    if (!token) {
-      setMessage("Please log in again before paying.");
-      return;
-    }
-
-    setIsStartingPayment(true);
-    setMessage(null);
-
-    try {
-      const response = await apiRequest<{
-        authorizationUrl?: string;
-        alreadyActive?: boolean;
-        subscriptionEndsAt?: string;
-      }>("/payments/subscription/initialize", {
-        method: "POST",
-        headers: authHeaders(token),
-      });
-
-      if (response.alreadyActive) {
-        updateSessionUser((current) => ({
-          ...current,
-          subscriptionStatus: "ACTIVE" as const,
-          subscriptionEndsAt: response.subscriptionEndsAt,
-        }));
-        return;
-      }
-
-      if (!response.authorizationUrl) {
-        throw new Error("Paystack did not return a checkout URL.");
-      }
-
-      window.location.assign(response.authorizationUrl);
-    } catch (error) {
-      setMessage(getUserErrorMessage(error));
-    } finally {
-      setIsStartingPayment(false);
-    }
-  }
 
   async function reactivateAccount() {
     if (!token) {
@@ -198,18 +157,6 @@ export function AuthenticatedRoute({
         message={message}
         isSubmitting={isSubmittingAccount}
         onReactivate={() => void reactivateAccount()}
-        onLogout={logout}
-      />
-    );
-  }
-
-  if (!canEnterApp) {
-    return (
-      <PaywallShell
-        user={user}
-        message={message}
-        isStartingPayment={isStartingPayment}
-        onStartSubscription={startSubscription}
         onLogout={logout}
       />
     );

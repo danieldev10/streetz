@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Post, Put, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { CurrentUser } from "../auth/current-user.decorator";
-import { ActiveSubscriptionGuard } from "../auth/guards/active-subscription.guard";
+import { ActiveAccountGuard } from "../auth/guards/active-account.guard";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { AuthUser } from "../auth/types/auth-user";
 import { CreateProfilePhotoDto } from "./dto/create-profile-photo.dto";
@@ -13,7 +13,7 @@ import { ProfilesService } from "./profiles.service";
 
 @ApiTags("profiles")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+@UseGuards(JwtAuthGuard, ActiveAccountGuard)
 @Controller("profiles")
 export class ProfilesController {
   constructor(private readonly profilesService: ProfilesService) {}
