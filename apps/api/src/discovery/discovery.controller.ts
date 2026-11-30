@@ -1,7 +1,7 @@
 import { Body, Controller, Get, Param, Post, Query, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { CurrentUser } from "../auth/current-user.decorator";
-import { ActiveSubscriptionGuard } from "../auth/guards/active-subscription.guard";
+import { ActiveAccountGuard } from "../auth/guards/active-account.guard";
 import { JwtAuthGuard } from "../auth/guards/jwt-auth.guard";
 import { AuthUser } from "../auth/types/auth-user";
 import { NotificationsGateway } from "../notifications/notifications.gateway";
@@ -14,7 +14,7 @@ import { DiscoveryPeoplePageDto } from "./dto/discovery-people-page.dto";
 
 @ApiTags("discovery")
 @ApiBearerAuth()
-@UseGuards(JwtAuthGuard, ActiveSubscriptionGuard)
+@UseGuards(JwtAuthGuard, ActiveAccountGuard)
 @Controller("discovery")
 export class DiscoveryController {
   constructor(

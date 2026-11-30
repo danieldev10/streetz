@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   ForbiddenException,
   Injectable,
   Logger,
@@ -151,15 +152,28 @@ export class PaymentsService {
     return this.verifyAndActivateSubscription(reference);
   }
 
-  async initializeEventTicket(userId: string, eventId: string, dto: BookEventDto = {}) {
-    const user = await this.ensureActiveTicketBuyer(userId);
-    const { event, ticketType, quantity, ticketIds, primaryTicket } = await this.reserveEventTicketsForPayment(userId, eventId, dto, {
-      allowFreeTickets: false
-    });
+  initializeEventTicket(userId: string, eventId: string, dto: BookEventDto = {}) {
+    return this.startTicketCheckout(userId, eventId, dto, { allowFreeTickets: false });
+  }
+
+  initializeEventTicketCheckout(userId: string, eventId: string, dto: BookEventDto = {}) {
+    return this.startTicketCheckout(userId, eventId, dto, { allowFreeTickets: true });
+  }
+
+  private async startTicketCheckout(userId: string, eventId: string, dto: BookEventDto, options: { allowFreeTickets: boolean }) {
+    const user = await this.ensureTicketCheckoutUser(userId);
+    await this.reconcilePriorCombinedCheckout(userId, eventId);
+    const { event, ticketType, quantity, tickets, ticketIds, primaryTicket } = await this.reserveEventTicketsForPayment(userId, eventId, dto, options);
+    const ticketAmountKobo = ticketType.priceKobo * quantity;
+    const summary = { ticketId: primaryTicket.id, ticketIds, quantity, membershipAmountKobo: 0, ticketAmountKobo, totalAmountKobo: ticketAmountKobo };
+
+    if (ticketAmountKobo === 0) {
+      const issued = tickets.map((ticket) => this.formatTicket({ ...ticket, event, ticketType }));
+      return { ...summary, alreadyActive: true, ticket: issued[0], tickets: issued };
+    }
 
     const reference = this.createReference("CCLTIX");
     const callbackUrl = `${this.config.getOrThrow<string>("WEB_APP_URL")}/payment/callback?purpose=event-ticket&eventId=${encodeURIComponent(eventId)}`;
-    const ticketAmountKobo = ticketType.priceKobo * quantity;
 
     try {
       const response = await this.callPaystack<PaystackInitializeResponse>("/transaction/initialize", {
@@ -211,9 +225,7 @@ export class PaymentsService {
         authorizationUrl: response.data.authorization_url,
         accessCode: response.data.access_code,
         reference,
-        ticketId: primaryTicket.id,
-        ticketIds,
-        quantity
+        ...summary
       };
     } catch (error) {
       await this.prisma.ticket.deleteMany({ where: { id: { in: ticketIds } } }).catch(() => null);
@@ -222,106 +234,28 @@ export class PaymentsService {
     }
   }
 
-  async initializeEventTicketCheckout(userId: string, eventId: string, dto: BookEventDto = {}) {
-    const user = await this.ensureTicketCheckoutUser(userId);
-    const membershipRequired = !this.hasActiveSubscription(user);
-    const { event, ticketType, quantity, ticketIds, primaryTicket } = await this.reserveEventTicketsForPayment(userId, eventId, dto, {
-      allowFreeTickets: true
+  // Old checkout links may still settle through Paystack after the pricing change.
+  // Verify the original reference before replacing its reservation or opening another charge.
+  private async reconcilePriorCombinedCheckout(userId: string, eventId: string) {
+    const pending = await this.prisma.payment.findMany({
+      where: {
+        userId,
+        purpose: PaymentPurpose.MEMBERSHIP_EVENT_TICKET,
+        status: PaymentStatus.PENDING,
+        providerMetadata: { path: ["eventId"], equals: eventId }
+      },
+      select: { providerReference: true }
     });
-    const membershipAmountKobo = membershipRequired ? SUBSCRIPTION_AMOUNT_KOBO : 0;
-    const ticketAmountKobo = ticketType.priceKobo * quantity;
-    const totalAmountKobo = membershipAmountKobo + ticketAmountKobo;
-
-    if (totalAmountKobo <= 0) {
-      const tickets = await this.confirmReservedTickets(ticketIds, ticketType.id, quantity);
-      const confirmedTicket = tickets[0];
-
-      if (!confirmedTicket) {
-        throw new BadRequestException("Unable to confirm event ticket.");
+    for (const { providerReference } of pending) {
+      const previous = await this.verifyAndActivateEventTicket(providerReference);
+      if (previous.status === PaymentStatus.PENDING) {
+        throw new ConflictException("Your previous Paystack checkout is still in progress. Close the old checkout and check your tickets before trying again.");
       }
-
-      return {
-        alreadyActive: true,
-        ticket: this.formatTicket(confirmedTicket),
-        tickets: tickets.map((ticket) => this.formatTicket(ticket)),
-        ticketId: primaryTicket.id,
-        ticketIds,
-        quantity,
-        membershipAmountKobo,
-        ticketAmountKobo,
-        totalAmountKobo
-      };
-    }
-
-    const purpose = membershipRequired ? PaymentPurpose.MEMBERSHIP_EVENT_TICKET : PaymentPurpose.EVENT_TICKET;
-    const purposeParam = membershipRequired ? "membership-event-ticket" : "event-ticket";
-    const reference = this.createReference(membershipRequired ? "CCLJOIN" : "CCLTIX");
-    const callbackUrl = `${this.config.getOrThrow<string>("WEB_APP_URL")}/payment/callback?purpose=${purposeParam}&eventId=${encodeURIComponent(eventId)}`;
-
-    try {
-      const response = await this.callPaystack<PaystackInitializeResponse>("/transaction/initialize", {
-        method: "POST",
-        body: JSON.stringify({
-          amount: totalAmountKobo,
-          email: user.email,
-          currency: "NGN",
-          reference,
-          callback_url: callbackUrl,
-          metadata: {
-            userId,
-            eventId,
-            ticketId: primaryTicket.id,
-            ticketIds,
-            ticketTypeId: ticketType.id,
-            ticketTypeName: this.normalizeTicketTypeName(ticketType.name),
-            quantity,
-            membershipAmountKobo,
-            ticketAmountKobo,
-            purpose,
-            product: membershipRequired ? `${event.title} + crushclub monthly membership` : event.title
-          }
-        })
-      });
-
-      if (!response.status || !response.data?.authorization_url) {
-        throw new BadRequestException(response.message || "Unable to initialize Paystack transaction.");
+      if (previous.status === PaymentStatus.SUCCESS) {
+        throw new ConflictException(previous.refundRequired
+          ? "Your previous payment was received and requires a refund. Check your payment before booking again."
+          : "Your previous payment was received. Refresh the event to view your tickets.");
       }
-
-      await this.prisma.payment.create({
-        data: {
-          userId,
-          purpose,
-          amountKobo: totalAmountKobo,
-          providerReference: reference,
-          providerMetadata: {
-            accessCode: response.data.access_code,
-            eventId,
-            ticketId: primaryTicket.id,
-            ticketIds,
-            ticketTypeId: ticketType.id,
-            ticketTypeName: this.normalizeTicketTypeName(ticketType.name),
-            quantity,
-            membershipAmountKobo,
-            ticketAmountKobo
-          }
-        }
-      });
-
-      return {
-        authorizationUrl: response.data.authorization_url,
-        accessCode: response.data.access_code,
-        reference,
-        ticketId: primaryTicket.id,
-        ticketIds,
-        quantity,
-        membershipAmountKobo,
-        ticketAmountKobo,
-        totalAmountKobo
-      };
-    } catch (error) {
-      await this.prisma.ticket.deleteMany({ where: { id: { in: ticketIds } } }).catch(() => null);
-
-      throw error;
     }
   }
 
@@ -498,7 +432,7 @@ export class PaymentsService {
     if (orderedTickets.length !== ticketIds.length || orderedTickets.some((item) => item.userId !== payment.userId) || !ticket) {
       const refundMessage = "Payment received, but this ticket reservation is no longer available. Refunds are being processed and we will contact you by email.";
 
-      if (payment.status !== PaymentStatus.PENDING) {
+      if (payment.status === PaymentStatus.SUCCESS || payment.status === PaymentStatus.REVERSED) {
         return {
           status: payment.status,
           refundRequired: metadata.refundRequired === true,
@@ -824,35 +758,6 @@ export class PaymentsService {
     return this.verifyAndActivateSubscription(reference);
   }
 
-  private async confirmReservedTickets(ticketIds: string[], ticketTypeId: string, quantity: number) {
-    return this.prisma.$transaction(async (transaction) => {
-      await transaction.ticket.updateMany({
-        where: { id: { in: ticketIds } },
-        data: {
-          status: TicketStatus.PAID,
-          reservedUntil: null
-        }
-      });
-
-      await transaction.ticketType.update({
-        where: { id: ticketTypeId },
-        data: { soldCount: { increment: quantity } }
-      });
-
-      const tickets = await transaction.ticket.findMany({
-        where: { id: { in: ticketIds } },
-        include: {
-          ticketType: true,
-          event: true
-        }
-      });
-
-      return ticketIds
-        .map((ticketId) => tickets.find((ticket) => ticket.id === ticketId))
-        .filter((ticket): ticket is (typeof tickets)[number] => Boolean(ticket));
-    });
-  }
-
   private async reserveEventTicketsForPayment(
     userId: string,
     eventId: string,
@@ -881,7 +786,8 @@ export class PaymentsService {
     }
 
     const quantity = this.getTicketQuantity(dto.quantity);
-    const reservedUntil = getReservationExpiry(now, this.getTicketReservationMinutes());
+    const isFree = ticketType.priceKobo === 0;
+    const reservedUntil = isFree ? null : getReservationExpiry(now, this.getTicketReservationMinutes());
     const tickets = await this.prisma.$transaction(async (transaction) => {
       await this.cleanupExpiredTicketReservations(transaction, now);
       await this.lockTicketType(transaction, ticketType.id);
@@ -926,11 +832,16 @@ export class PaymentsService {
               userId,
               ticketTypeId: ticketType.id,
               code: this.createTicketCode(),
-              status: TicketStatus.RESERVED,
+              status: isFree ? TicketStatus.PAID : TicketStatus.RESERVED,
               reservedUntil
             }
           })
         );
+      }
+
+      if (isFree) {
+        await transaction.ticketType.update({ where: { id: ticketType.id }, data: { soldCount: { increment: quantity } } });
+        await queueTicketEmail(transaction, `free:${reservedTickets[0].id}`, reservedTickets.map((ticket) => ticket.id));
       }
 
       return reservedTickets;
@@ -1020,20 +931,6 @@ export class PaymentsService {
     }
 
     return user;
-  }
-
-  private async ensureActiveTicketBuyer(userId: string) {
-    const user = await this.ensureTicketCheckoutUser(userId);
-
-    if (!this.hasActiveSubscription(user)) {
-      throw new ForbiddenException("Active crushclub membership required.");
-    }
-
-    return user;
-  }
-
-  private hasActiveSubscription(user: { subscriptionStatus: SubscriptionStatus; subscriptionEndsAt: Date | null }) {
-    return user.subscriptionStatus === SubscriptionStatus.ACTIVE && user.subscriptionEndsAt !== null && user.subscriptionEndsAt > new Date();
   }
 
   private getNextSubscriptionEndsAt(user: { subscriptionEndsAt: Date | null }, now: Date) {

@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from "@nestjs/common";
-import { AccountStatus, ConnectionStatus, DiscoveryAction, Gender, MatchStatus, Prisma, ReportStatus, Sexuality, SubscriptionStatus, UserRole } from "@prisma/client";
+import { AccountStatus, ConnectionStatus, DiscoveryAction, Gender, MatchStatus, Prisma, ReportStatus, Sexuality, UserRole } from "@prisma/client";
 import { calculateAge, getAdultBirthDateCutoff } from "../common/age";
 import { countCheckedInStandardEvents, getCheckedInStandardEventCounts } from "../common/attendance";
 import { isProfileSetupComplete } from "../common/profile-readiness";
@@ -695,8 +695,6 @@ export class DiscoveryService {
       where: { id: userId },
       select: {
         role: true,
-        subscriptionStatus: true,
-        subscriptionEndsAt: true,
         accountStatus: true,
         suspendedUntil: true,
         profile: {
@@ -728,11 +726,9 @@ export class DiscoveryService {
         throw new ForbiddenException(accountBlock);
       }
 
-      if (user.role !== UserRole.USER || user.subscriptionStatus !== SubscriptionStatus.ACTIVE ||
-        !user.subscriptionEndsAt || user.subscriptionEndsAt <= new Date()) {
-        throw new ForbiddenException("Active crushclub membership required.");
+      if (user.role !== UserRole.USER) {
+        throw new ForbiddenException("Discovery is available to personal accounts.");
       }
-
     }
 
     const profile = user?.profile;
@@ -877,8 +873,6 @@ export class DiscoveryService {
     return {
       accountStatus: AccountStatus.ACTIVE,
       role: UserRole.USER,
-      subscriptionStatus: SubscriptionStatus.ACTIVE,
-      subscriptionEndsAt: { gt: now },
       profile: { is: {
         discoveryLive: true,
         bio: { not: null, notIn: [""] },
@@ -897,8 +891,6 @@ export class DiscoveryService {
     return Prisma.sql`
       candidate."accountStatus" = CAST(${AccountStatus.ACTIVE} AS "AccountStatus")
       AND candidate."role" = CAST(${UserRole.USER} AS "UserRole")
-      AND candidate."subscriptionStatus" = CAST(${SubscriptionStatus.ACTIVE} AS "SubscriptionStatus")
-      AND candidate."subscriptionEndsAt" > ${now}
       AND candidate_profile."discoveryLive" = TRUE
       AND nullif(btrim(candidate_profile."bio"), '') IS NOT NULL
       AND nullif(btrim(candidate_profile."city"), '') IS NOT NULL

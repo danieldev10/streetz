@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from "@nestjs/common";
-import { AccountStatus, ConnectionStatus, EventStatus, Gender, Prisma, Sexuality, SubscriptionStatus, UserRole } from "@prisma/client";
+import { AccountStatus, ConnectionStatus, EventStatus, Gender, Prisma, Sexuality, UserRole } from "@prisma/client";
 import { calculateAge } from "../common/age";
 import { getCheckedInStandardEventCounts } from "../common/attendance";
 import { normalizeMessageContent } from "../common/message-content";
@@ -527,8 +527,6 @@ export class RoomsService {
       where: { id: userId },
       select: {
         role: true,
-        subscriptionStatus: true,
-        subscriptionEndsAt: true,
         accountStatus: true,
         suspendedUntil: true
       }
@@ -542,20 +540,6 @@ export class RoomsService {
 
     if (accountBlock) {
       throw new ForbiddenException(accountBlock);
-    }
-
-    if (user.role === UserRole.ADMIN) {
-      return user;
-    }
-
-    const subscriptionEndsAt = user.subscriptionEndsAt;
-
-    if (
-      user.subscriptionStatus !== SubscriptionStatus.ACTIVE ||
-      subscriptionEndsAt === null ||
-      subscriptionEndsAt <= new Date()
-    ) {
-      throw new ForbiddenException("Active crushclub membership required.");
     }
 
     return user;

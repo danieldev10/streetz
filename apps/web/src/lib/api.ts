@@ -1,4 +1,4 @@
-import type { AuthResponse, StreetzUser } from "@/lib/types";
+import type { AuthResponse } from "@/lib/types";
 import { ApiError, SessionChangedError } from "./api-error";
 import { getBrowserSession } from "./browser-session";
 import { timeoutSignal } from "./request-timeout";
@@ -13,26 +13,6 @@ function getDefaultSocketUrl(apiUrl: string) {
   }
 
   return process.env.NODE_ENV === "development" ? "http://localhost:4000" : "";
-}
-
-export function isActiveMember(user: StreetzUser | null) {
-  if (!user) {
-    return false;
-  }
-
-  if (user.role === "ADMIN") {
-    return user.accountStatus === "ACTIVE";
-  }
-
-  if (user.accountStatus !== "ACTIVE") {
-    return false;
-  }
-
-  return (
-    user.subscriptionStatus === "ACTIVE" &&
-    Boolean(user.subscriptionEndsAt) &&
-    new Date(user.subscriptionEndsAt as string) > new Date()
-  );
 }
 
 export async function apiRequest<T>(path: string, options: RequestInit = {}) {
