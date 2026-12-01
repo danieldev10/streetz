@@ -6,7 +6,8 @@ import { getEventTicketTypes, normalizeTicketTierName } from "./event-display";
 import { ActionButton } from "@/components/action-button";
 import Image from "next/image";
 import dynamic from "next/dynamic";
-import { setMarketingEventView, trackCheckout } from "@/lib/marketing";
+import { setMarketingEventView } from "@/lib/marketing";
+import { openPaidTicketCheckout } from "./paid-ticket-checkout";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { ArrowLeft, CalendarDays, CheckCircle2, Download, MapPin, MessageCircle, Share2, Ticket, UsersRound } from "lucide-react";
@@ -270,18 +271,7 @@ export function EventTicketsTab({
         return;
       }
 
-      const response = await apiRequest<{ authorizationUrl?: string }>(`/payments/events/${event.id}/ticket/initialize`, {
-        method: "POST",
-        headers: authHeaders(token as string),
-        body: JSON.stringify({ quantity: safeQuantity, ticketTypeId: ticketType.id }),
-      });
-
-      if (!response.authorizationUrl) {
-        throw new Error("Paystack did not return a checkout URL.");
-      }
-
-      trackCheckout(event.id, ticketType.priceKobo * safeQuantity, safeQuantity);
-      window.location.assign(response.authorizationUrl);
+      await openPaidTicketCheckout(token, event, ticketType, safeQuantity);
     } catch (error) {
       setNotice(getUserErrorMessage(error));
     } finally {

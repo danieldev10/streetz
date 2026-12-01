@@ -50,8 +50,9 @@ The direct webhook has no browser-origin requirement or customer login requireme
 ## What changes for customers and operations
 
 - Paid checkout collects real money, with Paystack's live fees and settlement rules. Settlement and the receiving bank account are managed in the Paystack dashboard.
-- Current membership pricing remains **₦1,000 for 30 days**. Checkout adds membership when the buyer does not already have an active membership, including combined membership-and-ticket checkout. This is not an automatic recurring subscription.
-- Guest free-ticket bookings still have no Paystack charge. An authenticated checkout without an active membership may include the membership charge even when the event ticket itself is free.
+- Optional membership costs **₦3,500 for 30 days**, paid separately from event tickets.
+- Paid event checkouts add a **4% service charge** to the ticket or table subtotal, rounded once to the nearest kobo. Buyers see the subtotal, charge, and total before paying. Free bookings cost ₦0.
+- Payment verification uses the amount recorded when checkout began, including for older prices.
 - Test transactions do not become live payments. Existing test-created memberships, tickets, and payment records in the production database remain there; review them separately before relying on revenue metrics or admission lists. Do not assume switching keys removes test data.
 - Pending test references cannot be reconciled using the live key. Record and review any remaining test payment jobs separately; avoid mass deleting reservations or historical records.
 - A payment arriving after its reservation becomes unavailable follows the existing refund-required path. The code flags and logs the case; it **does not automatically issue a Paystack refund**. Refunds must be handled by the operator through Paystack until a refund workflow is implemented.

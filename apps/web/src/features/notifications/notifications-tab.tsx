@@ -24,6 +24,7 @@ import { ListSkeleton } from "@/components/skeletons";
 import { CandidatePhoto } from "@/features/discovery/candidate-photo";
 import { formatEventLocation } from "@/features/events/event-display";
 import { apiRequest, authHeaders, getUserErrorMessage } from "@/lib/api";
+import { formatNaira } from "@/lib/money";
 import { queryKeys } from "@/lib/query-keys";
 import type {
   NotificationFeed,
@@ -53,14 +54,6 @@ function formatEventDate(dateString: string) {
     hour: "2-digit",
     minute: "2-digit",
   });
-}
-
-function formatNaira(amountKobo: number) {
-  return new Intl.NumberFormat("en-NG", {
-    style: "currency",
-    currency: "NGN",
-    maximumFractionDigits: 0,
-  }).format(amountKobo / 100);
 }
 
 function formatPaymentPurpose(purpose: PaymentPurpose) {

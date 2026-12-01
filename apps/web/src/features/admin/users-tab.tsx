@@ -22,6 +22,7 @@ import {
 } from "lucide-react";
 import { ListSkeleton } from "@/components/skeletons";
 import { apiRequest, authHeaders, getUserErrorMessage } from "@/lib/api";
+import { formatNaira } from "@/lib/money";
 import type { AccountStatus, AdminUserActivity, AdminUserSummary, AdminUsersPage } from "@/lib/types";
 
 function formatDate(value: string | null | undefined) {
@@ -38,13 +39,6 @@ function formatDateTime(value: string | null | undefined) {
     hour: "2-digit",
     minute: "2-digit",
   });
-}
-
-function formatNaira(amountKobo: number) {
-  if (amountKobo <= 0) return "Free";
-  return new Intl.NumberFormat("en-NG", { style: "currency", currency: "NGN", maximumFractionDigits: 0 }).format(
-    amountKobo / 100
-  );
 }
 
 function StatusChip({ status }: { status: AccountStatus }) {
@@ -290,7 +284,7 @@ function UserDetailView({
               icon: Ticket,
               iconCls: t.status === "CONFIRMED" || t.status === "PAID" || t.status === "CHECKED_IN" ? "text-brand" : "text-ink-400",
               primary: t.eventTitle,
-              secondary: `${t.code} · ${t.ticketTypeName} · ${formatNaira(t.priceKobo)} · ${t.status}`,
+              secondary: `${t.code} · ${t.ticketTypeName} · ${(t.priceKobo === 0 ? "Free" : formatNaira(t.priceKobo))} · ${t.status}`,
               time: t.createdAt,
             }))}
           />
