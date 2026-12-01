@@ -13,6 +13,7 @@ import { CONFIRMED_TICKET_STATUSES, getActiveTicketWhere } from "./ticket-reserv
 import { UpdateEventDto } from "./dto/update-event.dto";
 import { getWebsiteVenue, queueEventVenueEmails } from "./event-venue";
 import { getTableSize } from "./ticket-tiers";
+import { EVENT_SERVICE_CHARGE_PERCENT } from "../payments/pricing";
 import {
   getEventRoomClosesAt,
   isEventRoomAvailable,
@@ -1041,6 +1042,7 @@ export class EventsService {
       cancelledAt: event.cancelledAt,
       ticketType,
       ticketTypes: formattedTicketTypes,
+      serviceChargePercent: EVENT_SERVICE_CHARGE_PERCENT,
       ...(options.includeAdminCounts
         ? {
             attendeeCount: confirmedCount,

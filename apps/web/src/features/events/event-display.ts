@@ -1,4 +1,5 @@
 import type { StreetzEvent, StreetzEventTicketType, TicketStatus } from "@/lib/types";
+import { formatNaira } from "../../lib/money";
 import { EVENT_TICKET_TIER_NAMES, type EventTicketTierName } from "./ticket-tiers";
 
 export const FALLBACK_EVENT_IMAGE =
@@ -53,11 +54,13 @@ export function formatPrice(priceKobo: number) {
     return "Free";
   }
 
-  return new Intl.NumberFormat("en-NG", {
-    style: "currency",
-    currency: "NGN",
-    maximumFractionDigits: 0,
-  }).format(priceKobo / 100);
+  return formatNaira(priceKobo);
+}
+
+export function getEventCheckoutQuote(unitPriceKobo: number, quantity: number, serviceChargePercent = 0) {
+  const ticketAmountKobo = unitPriceKobo * quantity;
+  const serviceChargeKobo = Math.round(ticketAmountKobo * serviceChargePercent / 100);
+  return { ticketAmountKobo, serviceChargeKobo, totalAmountKobo: ticketAmountKobo + serviceChargeKobo };
 }
 
 export function normalizeEventCategory(category: string | null | undefined): EventCategoryName | null {

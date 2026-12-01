@@ -260,7 +260,7 @@ test("ticket check-in is concurrency-safe and idempotent", { skip: !connectionSt
   }
 });
 
-test("an expired buyer can settle an old checkout and then buy tickets at ticket-only prices", { skip: !connectionString }, async () => {
+test("an expired buyer can settle an old checkout and then pay ticket price plus service charge", { skip: !connectionString }, async () => {
   const prisma = createClient();
   const service = new PaymentsService(prisma, config());
   const unique = require("node:crypto").randomUUID();
@@ -306,17 +306,24 @@ test("an expired buyer can settle an old checkout and then buy tickets at ticket
     service.callPaystack = async (path, options) => {
       assert.equal(path, "/transaction/initialize");
       const payload = JSON.parse(options.body);
-      assert.equal(payload.amount, paid.priceKobo * 2);
+      assert.equal(payload.amount, 3_120_000);
+      assert.equal(payload.metadata.serviceChargeKobo, 120_000);
       assert.equal(payload.metadata.purpose, "EVENT_TICKET");
       return { status: true, data: { authorization_url: "https://example.invalid/pay", access_code: "fixture" } };
     };
     const checkout = await buy();
     assert.equal(checkout.membershipAmountKobo, 0);
-    assert.equal(checkout.totalAmountKobo, paid.priceKobo * 2);
-    assert.equal((await prisma.payment.findUniqueOrThrow({ where: { providerReference: checkout.reference } })).purpose, "EVENT_TICKET");
+    assert.equal(checkout.ticketAmountKobo, 3_000_000);
+    assert.equal(checkout.serviceChargeKobo, 120_000);
+    assert.equal(checkout.totalAmountKobo, 3_120_000);
+    const payment = await prisma.payment.findUniqueOrThrow({ where: { providerReference: checkout.reference } });
+    assert.equal(payment.purpose, "EVENT_TICKET");
+    assert.equal(payment.amountKobo, checkout.totalAmountKobo);
+    assert.equal(payment.providerMetadata.serviceChargeKobo, checkout.serviceChargeKobo);
     const freeCheckout = await service.initializeEventTicketCheckout(user.id, event.id, { ticketTypeId: free.id, quantity: 2 });
     jobKeys.push("ticket-email:free:" + freeCheckout.ticketId);
     assert.equal(freeCheckout.totalAmountKobo, 0);
+    assert.equal(freeCheckout.serviceChargeKobo, 0);
     assert.equal(freeCheckout.tickets.length, 2);
     assert.ok(freeCheckout.tickets.every((ticket) => ticket.status === "PAID"));
     assert.equal(await prisma.backgroundJob.count({ where: { key: jobKeys[1] } }), 1);

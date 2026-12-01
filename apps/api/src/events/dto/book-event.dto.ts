@@ -14,4 +14,10 @@ export class BookEventDto {
   @Min(1)
   @Max(20)
   quantity?: number;
+
+  @ApiPropertyOptional({ description: "Total shown to the buyer, including service charge, in kobo." })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  expectedTotalKobo?: number;
 }
