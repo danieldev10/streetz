@@ -2,7 +2,7 @@
 
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { trackCheckout } from "@/lib/marketing";
+import { openPaidTicketCheckout } from "./paid-ticket-checkout";
 import { useEffect, useMemo, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import {
@@ -339,18 +339,7 @@ export function MemberEventsTab({ token, user, initialEvents, onAuthRequired }: 
         return;
       }
 
-      const response = await apiRequest<{ authorizationUrl?: string }>(`/payments/events/${event.id}/ticket/initialize`, {
-        method: "POST",
-        headers: authHeaders(token),
-        body: JSON.stringify({ quantity: safeQuantity, ticketTypeId: ticketType.id }),
-      });
-
-      if (!response.authorizationUrl) {
-        throw new Error("Paystack did not return a checkout URL.");
-      }
-
-      trackCheckout(event.id, ticketType.priceKobo * safeQuantity, safeQuantity);
-      window.location.assign(response.authorizationUrl);
+      await openPaidTicketCheckout(token, event, ticketType, safeQuantity);
     } catch (error) {
       setNotice(getUserErrorMessage(error));
     } finally {

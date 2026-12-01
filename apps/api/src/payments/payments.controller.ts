@@ -1,4 +1,4 @@
-import { Body, Controller, Headers, HttpCode, Param, Post, Req, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Headers, HttpCode, Param, Post, Req, UseGuards } from "@nestjs/common";
 import { ApiBearerAuth, ApiTags } from "@nestjs/swagger";
 import { Throttle } from "@nestjs/throttler";
 import { CurrentUser } from "../auth/current-user.decorator";
@@ -7,6 +7,7 @@ import { AuthUser } from "../auth/types/auth-user";
 import { BookEventDto } from "../events/dto/book-event.dto";
 import { VerifySubscriptionPaymentDto } from "./dto/verify-subscription-payment.dto";
 import { PaymentsService } from "./payments.service";
+import { MEMBERSHIP_OFFER } from "./pricing";
 
 type RawBodyRequest = {
   rawBody?: Buffer;
@@ -17,6 +18,11 @@ type RawBodyRequest = {
 @Controller("payments")
 export class PaymentsController {
   constructor(private readonly paymentsService: PaymentsService) {}
+
+  @Get("membership-offer")
+  membershipOffer() {
+    return MEMBERSHIP_OFFER;
+  }
 
   @ApiBearerAuth()
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
