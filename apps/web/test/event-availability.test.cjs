@@ -1,6 +1,13 @@
 require("./register-typescript.cjs");
 const test = require("node:test"), assert = require("node:assert/strict");
-const { getEventTicketAvailability, getOwnedTicketCount } = require("../src/features/events/event-display.ts");
+const { getEventTicketAvailability, getOwnedTicketCount, getEventCheckoutQuote, formatPrice } = require("../src/features/events/event-display.ts");
+
+test("checkout rounds the service charge once on the subtotal and displays fractional naira", () => {
+  const quote = getEventCheckoutQuote(10_012, 3, 4);
+  assert.deepEqual(quote, { ticketAmountKobo: 30_036, serviceChargeKobo: 1_201, totalAmountKobo: 31_237 });
+  assert.equal(formatPrice(quote.totalAmountKobo), "₦312.37");
+  assert.equal(getEventCheckoutQuote(0, 3, 4).totalAmountKobo, 0);
+});
 
 const earlyBird = { id: "early", name: "Early Bird", priceKobo: 1200000, capacity: 1, soldCount: 1, reservedCount: 0, availableCount: 0, maxTicketsPerUser: 1 };
 const regular = { ...earlyBird, id: "regular", name: "Regular", capacity: 100, soldCount: 0, availableCount: 100, maxTicketsPerUser: 4 };

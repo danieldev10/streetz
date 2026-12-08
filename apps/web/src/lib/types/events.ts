@@ -58,6 +58,7 @@ export type StreetzEvent = {
   cancelledAt: string | null;
   ticketType: StreetzEventTicketType | null;
   ticketTypes: StreetzEventTicketType[];
+  serviceChargePercent?: number;
   attendeeCount?: number;
   reservationCount?: number;
   totalPaidAmountKobo?: number;

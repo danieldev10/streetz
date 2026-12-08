@@ -6,7 +6,8 @@ import { ActionButton } from "@/components/action-button";
 import { useMemo, useState } from "react";
 import { CheckCircle2, Mail, Ticket, X } from "lucide-react";
 import { apiRequest, getUserErrorMessage } from "@/lib/api";
-import { getEventTicketTypes as getTicketTypes, normalizeTicketTierName } from "./event-display";
+import { formatPrice, getEventCheckoutQuote, getEventTicketTypes as getTicketTypes, normalizeTicketTierName } from "./event-display";
+import { formatNaira } from "@/lib/money";
 import { getTableSize, isTableTicketTier } from "./ticket-tiers";
 import type { EventType, StreetzEvent, StreetzEventTicketType, TicketStatus } from "@/lib/types";
 
@@ -62,15 +63,6 @@ function formatEventDate(value: string) {
   }).format(new Date(value));
 }
 
-function formatPrice(priceKobo: number) {
-  if (priceKobo <= 0) return "Free";
-  return new Intl.NumberFormat("en-NG", {
-    style: "currency",
-    currency: "NGN",
-    maximumFractionDigits: 0
-  }).format(priceKobo / 100);
-}
-
 function isBookable(event: StreetzEvent) {
   const endTimestamp = Date.parse(event.endsAt ?? event.startsAt);
   return event.status === "PUBLISHED" && (!Number.isFinite(endTimestamp) || endTimestamp > Date.now());
@@ -123,6 +115,7 @@ export function TicketCheckoutModal({ event, isGuest, isBusy, initialTicketTypeI
   const isSoldOut = Boolean(ticketType && ticketType.availableCount <= 0);
   const isLimitReached = Boolean(ticketType && isBookable(event) && !isSoldOut && maxQuantity <= 0);
   const isPaidEvent = Boolean(ticketType && ticketType.priceKobo > 0);
+  const quote = getEventCheckoutQuote(ticketType?.priceKobo ?? 0, selectedQuantity, event.serviceChargePercent);
   const isPublicGuestBooking = Boolean(
     isGuest && ticketType && ticketType.priceKobo <= 0
   );
@@ -272,6 +265,16 @@ export function TicketCheckoutModal({ event, isGuest, isBusy, initialTicketTypeI
               ))}
             </select>
           </label>
+
+          {isPaidEvent && !statusCopy && (
+            <dl className="grid gap-1.5 text-sm" aria-live="polite">
+              <div className="flex justify-between gap-3"><dt>Subtotal</dt><dd>{formatNaira(quote.ticketAmountKobo)}</dd></div>
+              {Boolean(event.serviceChargePercent) && (
+                <div className="flex justify-between gap-3"><dt>Service charge ({event.serviceChargePercent}%)</dt><dd>{formatNaira(quote.serviceChargeKobo)}</dd></div>
+              )}
+              <div className="flex justify-between gap-3 font-semibold"><dt>Total</dt><dd>{formatNaira(quote.totalAmountKobo)}</dd></div>
+            </dl>
+          )}
 
           {isPublicGuestBooking ? (
             <>

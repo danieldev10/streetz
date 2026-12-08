@@ -29,10 +29,9 @@ import { EVENT_TICKET_TIER_NAMES } from "../events/dto/create-event.dto";
 import { PrismaService } from "../prisma/prisma.service";
 import { queueTicketEmail } from "../tickets/ticket-email-queue";
 import { purchaseAnalytics } from "./purchase-analytics";
+import { getEventCheckoutAmounts, MEMBERSHIP_OFFER } from "./pricing";
 import { getAccountAccessBlock } from "../users/account-status";
 
-const SUBSCRIPTION_AMOUNT_KOBO = 100_000;
-const SUBSCRIPTION_DAYS = 30;
 const REGULAR_TICKET_NAME = "Regular";
 
 type PaystackInitializeResponse = {
@@ -104,7 +103,7 @@ export class PaymentsService {
     const response = await this.callPaystack<PaystackInitializeResponse>("/transaction/initialize", {
       method: "POST",
       body: JSON.stringify({
-        amount: SUBSCRIPTION_AMOUNT_KOBO,
+        amount: MEMBERSHIP_OFFER.amountKobo,
         email: user.email,
         currency: "NGN",
         reference,
@@ -125,7 +124,7 @@ export class PaymentsService {
       data: {
         userId,
         purpose: PaymentPurpose.SUBSCRIPTION,
-        amountKobo: SUBSCRIPTION_AMOUNT_KOBO,
+        amountKobo: MEMBERSHIP_OFFER.amountKobo,
         providerReference: reference,
         providerMetadata: {
           accessCode: response.data.access_code
@@ -135,6 +134,7 @@ export class PaymentsService {
 
     return {
       authorizationUrl: response.data.authorization_url,
+      amountKobo: MEMBERSHIP_OFFER.amountKobo,
       accessCode: response.data.access_code,
       reference
     };
@@ -163,11 +163,10 @@ export class PaymentsService {
   private async startTicketCheckout(userId: string, eventId: string, dto: BookEventDto, options: { allowFreeTickets: boolean }) {
     const user = await this.ensureTicketCheckoutUser(userId);
     await this.reconcilePriorCombinedCheckout(userId, eventId);
-    const { event, ticketType, quantity, tickets, ticketIds, primaryTicket } = await this.reserveEventTicketsForPayment(userId, eventId, dto, options);
-    const ticketAmountKobo = ticketType.priceKobo * quantity;
-    const summary = { ticketId: primaryTicket.id, ticketIds, quantity, membershipAmountKobo: 0, ticketAmountKobo, totalAmountKobo: ticketAmountKobo };
+    const { event, ticketType, quantity, tickets, ticketIds, primaryTicket, amounts } = await this.reserveEventTicketsForPayment(userId, eventId, dto, options);
+    const summary = { ticketId: primaryTicket.id, ticketIds, quantity, membershipAmountKobo: 0, ...amounts };
 
-    if (ticketAmountKobo === 0) {
+    if (amounts.totalAmountKobo === 0) {
       const issued = tickets.map((ticket) => this.formatTicket({ ...ticket, event, ticketType }));
       return { ...summary, alreadyActive: true, ticket: issued[0], tickets: issued };
     }
@@ -179,7 +178,7 @@ export class PaymentsService {
       const response = await this.callPaystack<PaystackInitializeResponse>("/transaction/initialize", {
         method: "POST",
         body: JSON.stringify({
-          amount: ticketAmountKobo,
+          amount: amounts.totalAmountKobo,
           email: user.email,
           currency: "NGN",
           reference,
@@ -192,6 +191,7 @@ export class PaymentsService {
             ticketTypeId: ticketType.id,
             ticketTypeName: this.normalizeTicketTypeName(ticketType.name),
             quantity,
+            ...amounts,
             purpose: PaymentPurpose.EVENT_TICKET,
             product: event.title
           }
@@ -206,7 +206,7 @@ export class PaymentsService {
         data: {
           userId,
           purpose: PaymentPurpose.EVENT_TICKET,
-          amountKobo: ticketAmountKobo,
+          amountKobo: amounts.totalAmountKobo,
           providerReference: reference,
           providerMetadata: {
             accessCode: response.data.access_code,
@@ -216,7 +216,7 @@ export class PaymentsService {
             ticketTypeId: ticketType.id,
             ticketTypeName: this.normalizeTicketTypeName(ticketType.name),
             quantity,
-            ticketAmountKobo
+            ...amounts
           }
         }
       });
@@ -786,6 +786,10 @@ export class PaymentsService {
     }
 
     const quantity = this.getTicketQuantity(dto.quantity);
+    const amounts = getEventCheckoutAmounts(ticketType.priceKobo, quantity);
+    if (dto.expectedTotalKobo !== undefined && dto.expectedTotalKobo !== amounts.totalAmountKobo) {
+      throw new ConflictException("Ticket pricing has changed. Refresh the event to see the new total.");
+    }
     const isFree = ticketType.priceKobo === 0;
     const reservedUntil = isFree ? null : getReservationExpiry(now, this.getTicketReservationMinutes());
     const tickets = await this.prisma.$transaction(async (transaction) => {
@@ -853,7 +857,7 @@ export class PaymentsService {
       throw new BadRequestException("Unable to reserve event ticket.");
     }
 
-    return { event, ticketType, quantity, tickets, ticketIds, primaryTicket };
+    return { event, ticketType, quantity, tickets, ticketIds, primaryTicket, amounts };
   }
 
   cleanupExpiredTicketReservations(
@@ -936,7 +940,7 @@ export class PaymentsService {
   private getNextSubscriptionEndsAt(user: { subscriptionEndsAt: Date | null }, now: Date) {
     const activeUntil = user.subscriptionEndsAt && user.subscriptionEndsAt > now ? user.subscriptionEndsAt : now;
     const subscriptionEndsAt = new Date(activeUntil);
-    subscriptionEndsAt.setDate(subscriptionEndsAt.getDate() + SUBSCRIPTION_DAYS);
+    subscriptionEndsAt.setDate(subscriptionEndsAt.getDate() + MEMBERSHIP_OFFER.days);
 
     return subscriptionEndsAt;
   }
